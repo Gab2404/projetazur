@@ -71,11 +71,11 @@ az group create `
 Write-Success "Resource group ready."
 
 # ---------------------------------------------------------------------------
-# 2. Deploy Base Infrastructure (ACR, Key Vault, Log Analytics, CAE)
+# 2. Deploy Bicep
 # ---------------------------------------------------------------------------
-Write-Info "Deploying Base Bicep infrastructure (3-5 minutes)..."
+Write-Info "Deploying Bicep infrastructure (5-10 minutes)..."
 
-$DeploymentName = "deploy-base-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+$DeploymentName = "deploy-online-boutique-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 $DeploymentOutput = az deployment group create `
     --resource-group $ResourceGroup `
     --name $DeploymentName `
@@ -85,14 +85,14 @@ $DeploymentOutput = az deployment group create `
                  "location=$Location" `
                  "environmentName=$EnvName" `
                  "imageTag=$ImageTag" `
-                 "deployContainerApps=false" `
     --output json | ConvertFrom-Json
 
 $AcrLoginServer = $DeploymentOutput.properties.outputs.acrLoginServer.value
+$FrontendUrl    = $DeploymentOutput.properties.outputs.frontendUrl.value
 $KvName         = $DeploymentOutput.properties.outputs.keyVaultName.value
 $LawId          = $DeploymentOutput.properties.outputs.logAnalyticsWorkspaceId.value
 
-Write-Success "Base infrastructure deployment complete!"
+Write-Success "Bicep deployment complete!"
 Write-Info "  ACR:          $AcrLoginServer"
 Write-Info "  Key Vault:    $KvName"
 Write-Info "  Log Analytics: $LawId"
@@ -125,27 +125,7 @@ try {
 }
 
 # ---------------------------------------------------------------------------
-# 4. Deploy Container Apps
-# ---------------------------------------------------------------------------
-Write-Info "Deploying Container Apps (5-10 minutes)..."
-$AppDeploymentName = "deploy-apps-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-$AppDeploymentOutput = az deployment group create `
-    --resource-group $ResourceGroup `
-    --name $AppDeploymentName `
-    --template-file "main.bicep" `
-    --parameters "main.bicepparam" `
-    --parameters "deployerPrincipalId=$DeployerPrincipalId" `
-                 "location=$Location" `
-                 "environmentName=$EnvName" `
-                 "imageTag=$ImageTag" `
-                 "deployContainerApps=true" `
-    --output json | ConvertFrom-Json
-
-$FrontendUrl = $AppDeploymentOutput.properties.outputs.frontendUrl.value
-Write-Success "Container Apps deployed successfully!"
-
-# ---------------------------------------------------------------------------
-# 5. Summary
+# 4. Summary
 # ---------------------------------------------------------------------------
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Green

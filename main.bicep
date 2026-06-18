@@ -23,9 +23,6 @@ param imageTag string = 'v0.10.4'
 @description('Principal ID of the current user/SP executing the deployment (for Key Vault access during setup).')
 param deployerPrincipalId string
 
-@description('Flag to control if container apps should be deployed (used to solve the chicken-and-egg ACR problem).')
-param deployContainerApps bool = true
-
 // ---------------------------------------------------------------------------
 // Variables
 // ---------------------------------------------------------------------------
@@ -95,7 +92,7 @@ module cae 'modules/container-apps-environment.bicep' = {
 }
 
 // 7. All Container Apps (microservices)
-module containerApps 'modules/container-apps.bicep' = if (deployContainerApps) {
+module containerApps 'modules/container-apps.bicep' = {
   name: 'deploy-container-apps'
   params: {
     location: location
@@ -113,7 +110,7 @@ module containerApps 'modules/container-apps.bicep' = if (deployContainerApps) {
 // ---------------------------------------------------------------------------
 // Outputs
 // ---------------------------------------------------------------------------
-output frontendUrl string = deployContainerApps ? containerApps.outputs.frontendUrl : ''
+output frontendUrl string = containerApps.outputs.frontendUrl
 output acrLoginServer string = acr.outputs.loginServer
 output keyVaultName string = keyVault.outputs.keyVaultName
 output logAnalyticsWorkspaceId string = logAnalytics.outputs.workspaceId

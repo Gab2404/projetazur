@@ -89,27 +89,27 @@ az group create \
 success "Resource group ready."
 
 # ---------------------------------------------------------------------------
-# 2. Deploy Base Infrastructure
+# 2. Deploy Bicep infrastructure (all modules except Container Apps images)
 # ---------------------------------------------------------------------------
-info "Deploying Base Bicep infrastructure (this takes ~3-5 minutes)..."
+info "Deploying Bicep infrastructure (this takes ~5-10 minutes)..."
 
 DEPLOYMENT_OUTPUT=$(az deployment group create \
   --resource-group "${RESOURCE_GROUP}" \
-  --name "deploy-base-$(date +%Y%m%d-%H%M%S)" \
+  --name "deploy-online-boutique-$(date +%Y%m%d-%H%M%S)" \
   --template-file "main.bicep" \
   --parameters "main.bicepparam" \
   --parameters "deployerPrincipalId=${DEPLOYER_PRINCIPAL_ID}" \
                "location=${LOCATION}" \
                "environmentName=${ENV_NAME}" \
                "imageTag=${IMAGE_TAG}" \
-               "deployContainerApps=false" \
   --output json)
 
 ACR_LOGIN_SERVER=$(echo "${DEPLOYMENT_OUTPUT}" | jq -r '.properties.outputs.acrLoginServer.value')
+FRONTEND_URL=$(echo "${DEPLOYMENT_OUTPUT}"     | jq -r '.properties.outputs.frontendUrl.value')
 KV_NAME=$(echo "${DEPLOYMENT_OUTPUT}"          | jq -r '.properties.outputs.keyVaultName.value')
 LAW_ID=$(echo "${DEPLOYMENT_OUTPUT}"           | jq -r '.properties.outputs.logAnalyticsWorkspaceId.value')
 
-success "Base infrastructure deployment complete!"
+success "Bicep deployment complete!"
 info "  ACR Login Server:  ${ACR_LOGIN_SERVER}"
 info "  Key Vault:         ${KV_NAME}"
 info "  Log Analytics:     ${LAW_ID}"
@@ -148,27 +148,7 @@ az acr import \
 success "All images imported into ACR."
 
 # ---------------------------------------------------------------------------
-# 4. Deploy Container Apps
-# ---------------------------------------------------------------------------
-info "Deploying Container Apps (this takes ~5-10 minutes)..."
-
-APP_DEPLOYMENT_OUTPUT=$(az deployment group create \
-  --resource-group "${RESOURCE_GROUP}" \
-  --name "deploy-apps-$(date +%Y%m%d-%H%M%S)" \
-  --template-file "main.bicep" \
-  --parameters "main.bicepparam" \
-  --parameters "deployerPrincipalId=${DEPLOYER_PRINCIPAL_ID}" \
-               "location=${LOCATION}" \
-               "environmentName=${ENV_NAME}" \
-               "imageTag=${IMAGE_TAG}" \
-               "deployContainerApps=true" \
-  --output json)
-
-FRONTEND_URL=$(echo "${APP_DEPLOYMENT_OUTPUT}" | jq -r '.properties.outputs.frontendUrl.value')
-success "Container Apps deployment complete!"
-
-# ---------------------------------------------------------------------------
-# 5. Verify deployment
+# 4. Verify deployment
 # ---------------------------------------------------------------------------
 info "Waiting for frontend Container App to become ready (up to 3 minutes)..."
 for i in {1..18}; do
@@ -186,7 +166,7 @@ done
 echo ""
 
 # ---------------------------------------------------------------------------
-# 6. Summary
+# 5. Summary
 # ---------------------------------------------------------------------------
 echo ""
 echo -e "${GREEN}============================================================${NC}"

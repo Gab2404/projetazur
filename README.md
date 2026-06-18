@@ -115,13 +115,12 @@ az group create --name rg-boutique-online-boutique --location francecentral
 # 2. Get your Object ID
 DEPLOYER_ID=$(az ad signed-in-user show --query id -o tsv)
 
-# 3. Deploy Base Infrastructure (Skipping Container Apps)
+# 3. Deploy Bicep
 az deployment group create \
   --resource-group rg-boutique-online-boutique \
   --template-file main.bicep \
   --parameters main.bicepparam \
-  --parameters deployerPrincipalId=$DEPLOYER_ID \
-               deployContainerApps=false
+  --parameters deployerPrincipalId=$DEPLOYER_ID
 
 # 4. Import images (replace <acr-name> with output from step 3)
 ACR_NAME="<acr-name>"
@@ -133,14 +132,6 @@ for img in $IMAGES; do
   az acr import --name $ACR_NAME --source "$SOURCE/$img:$TAG" --image "$img:$TAG" --force
 done
 az acr import --name $ACR_NAME --source "docker.io/library/redis:alpine" --image "redis-cart:$TAG" --force
-
-# 5. Deploy Container Apps
-az deployment group create \
-  --resource-group rg-boutique-online-boutique \
-  --template-file main.bicep \
-  --parameters main.bicepparam \
-  --parameters deployerPrincipalId=$DEPLOYER_ID \
-               deployContainerApps=true
 ```
 
 ### Step 6 — Access the Application
@@ -159,28 +150,6 @@ https://frontend.<random>.<region>.azurecontainerapps.io
 # or PowerShell:
 az group delete --name rg-boutique-online-boutique --yes
 ```
-
----
-
-## 🛑 Erreurs Rencontrées & Résolutions
-
-Durant l'élaboration de ce déploiement, plusieurs défis techniques ont été résolus :
-
-1. **Le paradoxe de l'œuf et de la poule (ACR vs Container Apps) :**
-   * **Erreur :** Le déploiement Bicep échouait car Azure Container Apps vérifie l'existence de l'image dans l'ACR au moment de sa création. Or, les images n'étaient pas encore importées dans l'ACR fraîchement créé.
-   * **Solution :** Introduction du paramètre Bicep `deployContainerApps` pour permettre un déploiement en 2 étapes : création de la base de données (ACR, Key Vault, etc.), import des images, puis création des Container Apps. (Les scripts `deploy.ps1` et `deploy.sh` automatisent cela).
-
-2. **Résolution DNS Interne et Ports gRPC (HTTP/2) :**
-   * **Erreur :** Les microservices communiquaient avec des timeouts. Le frontend tentait de joindre `productcatalogservice:3550`.
-   * **Solution :** Sur Azure Container Apps, l'Ingress Environment fait office de reverse proxy. Les requêtes internes entre conteneurs doivent cibler le **port 80** (même si le conteneur écoute sur 3550). Toutes les variables d'environnement `*_SERVICE_ADDR` ont été corrigées pour pointer vers le port 80.
-
-3. **Panic Go au démarrage du Frontend :**
-   * **Erreur :** Le pod `frontend` redémarrait en boucle avec l'erreur `panic: environment variable "SHOPPING_ASSISTANT_SERVICE_ADDR" not set`. La fonction `mustMapEnv` du code Go de Google exige cette variable.
-   * **Solution :** Ajout de la variable avec une fausse valeur (`localhost:1234`) dans le Bicep pour satisfaire la validation stricte de l'application sans activer le service.
-
-4. **Instabilité de l'API ARM (Container Apps) :**
-   * **Erreur :** L'utilisation de l'API `2024-03-01` générait des erreurs aléatoires de schéma sur l'assignation des identités managées et la référence aux secrets Key Vault. L'utilisation du paramètre `exposedPort` pour les TCP ingress en mode sans VNet était également refusée.
-   * **Solution :** Rétrogradation vers l'API stable `2023-05-01`, suppression de `exposedPort` (géré automatiquement de façon aléatoire par Azure hors VNet), et ajustement de l'authentification Key Vault via Managed Identity.
 
 ---
 
